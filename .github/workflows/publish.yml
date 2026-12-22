@@ -13,8 +13,7 @@
 # It runs before building and again right before the upload, whatever the inputs below say.
 #
 # Repo secrets: CURSEFORGE_TOKEN (upload token), CURSEFORGE_API_KEY (Core API key, for the same-day guard)
-# Repo variable: CURSEFORGE_ID (required, no fallback: Living World has no CurseForge project yet, so every run,
-# the dry run included, stops before building until it is set).
+# Repo variable: CURSEFORGE_ID (optional; the project, Living Worlds : Atmosphere, is 1820848).
 # NightBeam gets no new Modrinth versions (an existing Modrinth project stays up as it is; Living World has none).
 #
 # Prove it first:  gh workflow run publish.yml -f version=1.0.0 -f dry_run=true
@@ -44,6 +43,10 @@ concurrency:
   group: publish-${{ github.repository }}
   cancel-in-progress: false
 
+env:
+  # Living Worlds : Atmosphere. The repo variable wins if it is ever set.
+  CURSEFORGE_ID: ${{ vars.CURSEFORGE_ID || '1820848' }}
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -68,18 +71,6 @@ jobs:
             exit 1
           fi
 
-      # No fallback ID on purpose: the project does not exist yet, and a guessed ID would upload to someone else's.
-      - name: Check project ID
-        env:
-          CURSEFORGE_ID: ${{ vars.CURSEFORGE_ID }}
-        shell: bash
-        run: |
-          if [ -z "${CURSEFORGE_ID:-}" ]; then
-            echo "::error::Repository variable CURSEFORGE_ID not set. Living World has no CurseForge project yet: create it, then set CURSEFORGE_ID under Settings > Secrets and variables > Actions > Variables (the dry run needs it too, for the same-day guard)."
-            exit 1
-          fi
-          echo "CurseForge project ${CURSEFORGE_ID}"
-
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -89,9 +80,17 @@ jobs:
           node --test scripts/*.test.mjs
           node .github/scripts/detect-jar-meta.test.js
 
+      - name: Check the CurseForge project and keys
+        env:
+          CURSEFORGE_ID: ${{ env.CURSEFORGE_ID }}
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          CURSEFORGE_SLUG: living-worlds-atmosphere
+        run: node scripts/check_curseforge.mjs
+
       - name: Same-day guard
         env:
-          CURSEFORGE_ID: ${{ vars.CURSEFORGE_ID }}
+          CURSEFORGE_ID: ${{ env.CURSEFORGE_ID }}
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           PUBLISH_WORKFLOW: publish.yml
@@ -221,7 +220,7 @@ jobs:
       - name: Same-day guard (again, right before upload)
         if: ${{ inputs.dry_run != 'true' }}
         env:
-          CURSEFORGE_ID: ${{ vars.CURSEFORGE_ID }}
+          CURSEFORGE_ID: ${{ env.CURSEFORGE_ID }}
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           PUBLISH_WORKFLOW: publish.yml
@@ -234,7 +233,7 @@ jobs:
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-          CURSEFORGE_ID: ${{ vars.CURSEFORGE_ID }}
+          CURSEFORGE_ID: ${{ env.CURSEFORGE_ID }}
           VERSION: ${{ steps.ver.outputs.version }}
           JAR_LIST: ${{ steps.jars.outputs.list }}
           CHANGELOG_FILE: CHANGELOG.md
