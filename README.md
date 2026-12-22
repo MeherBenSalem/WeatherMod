@@ -395,6 +395,10 @@ Last results (NVIDIA RTX 3050), from the development clients of both loaders:
 - **Embeddium 0.3.31 on Forge** (`:forge:runAutotest -PlwCompat=embeddium -PlwScenes=plains,water,seasons`):
   every expectation passed, the bridge patched both stages of Embeddium's shader, and the screenshots
   show the same see-through water, leaning grass and seasonal colours as the vanilla renderer's.
+- **Minecraft 1.21.1, every scene** (`game-qa.yml`, software rendering on a GitHub runner): the finished Fabric jar in
+  an official game and the NeoForge development client, each without Sodium, with Sodium 0.6.13 and with Sodium 0.8.15.
+  The pictures of the six runs were compared scene by scene: the water, the sky, the sway, the four seasons, rain,
+  puddles, snow, sandstorm, footprints, the Nether and the End come out the same with Sodium as without it.
 - **Dedicated server.** On Fabric a dedicated server was started as far as the EULA prompt, which is
   after the mod has initialised: it did, without error. Forge constructs mods after
   that prompt, so the same start says nothing there; see the next section.
@@ -467,17 +471,19 @@ at 2 Hz and heat-source scans at 1 Hz; all per-frame uniforms computed once per 
 
 Verified in a running client, by report, still screenshot and (for water, surf and leaves) frame
 sequences: every scene above on the vanilla renderer **on both Fabric and Forge**, and the `plains`,
-`water` and `seasons` scenes with Sodium 0.5.11 on Fabric and with Embeddium 0.3.31 on Forge. The listing
+`water` and `seasons` scenes with Sodium 0.5.11 on Fabric and with Embeddium 0.3.31 on Forge. That is Minecraft 1.20.1; on
+1.21.1 it is every scene on Fabric and NeoForge, without Sodium and with 0.6.13 and 0.8.15, and on Fabric with the finished
+jar. The listing
 screenshots under `marketing/images/screenshots` are a second look at most of it at 1920×1080 on the
 Ultra preset (taken on Fabric).
 
 Not verified, and you should check before relying on it:
 
-- **The jars in a real installation.** Everything above was run from the development environment, where
+- **The 1.20.1 jars, and the NeoForge jar, in a real installation.** All but the 1.21.1 Fabric jar was run from the development environment, where
   the game has readable names. The jars that come out of `gradlew build` were only checked from the
   outside: that every reference to the game uses the names the loader has at run time, and that the
   mixin name maps are complete. Start each one once in a launcher before publishing it.
-- **A Forge dedicated server.** Starting one means accepting Mojang's EULA, which is yours to do, and
+- **A Forge or NeoForge dedicated server.** Starting one means accepting Mojang's EULA, which is yours to do, and
   Forge does not load mods before that. What stands in for it: the same common code initialised on a
   Fabric dedicated server, the server half ran inside the Forge client's single-player world for every
   scene, and the build fails if server-safe code mentions a client class.
@@ -503,6 +509,8 @@ Not verified, and you should check before relying on it:
 - **Fabulous graphics**, **Fast graphics under Sodium or Embeddium**, **Mod Menu** and **the Config button
   of Forge's mod list**. Everything since the water work was only run on an NVIDIA RTX 3050; everything
   older than that only on the integrated chip above.
+- **1.21.1 on a graphics card.** Its scenes were only drawn in software, so nothing is known about its frame rate or
+  about driver quirks there. Sodium 0.7 and the other 0.6 and 0.8 builds were not run, nor were Embeddium 1.x and Iris.
 - **Rain rings on water** are implemented, but in the screenshots of rain over a lake they cannot be made
   out. **Rainbows** were seen once, faintly, in a staged scene.
 - **Half-resolution reflections** were asked for and not done: water is shaded while the terrain is
