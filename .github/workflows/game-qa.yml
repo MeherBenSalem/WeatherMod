@@ -102,9 +102,9 @@ jobs:
           test -f "$report" || { echo "::error::no report: the game did not get as far as the scenes"; exit 1; }
           cat "$report"
           mkdir -p shots
-          for f in "$out"/livingworld-autotest/*.png "$out"/livingworld-autotest/clips/*/f000.png "$out"/livingworld-autotest/clips/*/f001.png; do
+          for f in "$out"/livingworld-autotest/screenshots/*.png "$out"/livingworld-autotest/clips/*/f000.png "$out"/livingworld-autotest/clips/*/f001.png; do
             [ -f "$f" ] || continue
-            name="$(echo "${f#"$out"/livingworld-autotest/}" | tr / _ )"
+            name="${f#"$out"/livingworld-autotest/}"; name="$(echo "${name#screenshots/}" | tr / _)"
             convert "$f" -resize '960x>' -quality 82 "shots/${name%.png}.jpg"
           done
           tar -C shots -cf shots.tar .

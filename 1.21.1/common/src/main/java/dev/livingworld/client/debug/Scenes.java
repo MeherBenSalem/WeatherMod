@@ -178,8 +178,11 @@ final class Scenes {
             expect("the terrain column cache follows terrain edits", () -> {
                 net.minecraft.client.player.LocalPlayer p = net.minecraft.client.Minecraft.getInstance().player;
                 float top = ENV.columns.top(p.getBlockX() + 16, p.getBlockZ() - 6);
-                AutoTest.log("column top on the cleared bank: " + top + ", feet at " + p.getY());
-                return top <= p.getY() + 0.4;
+                // Against the world as it is now: next to a natural lake the cleared bank floods again.
+                int now = p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
+                        p.getBlockX() + 16, p.getBlockZ() - 6);
+                AutoTest.log("column top on the cleared bank: " + top + ", the world's: " + now + ", feet at " + p.getY());
+                return top <= now + 0.01 && top > now - 1.01;
             });
             look(0f, 50f);
             waitTicks(10);
