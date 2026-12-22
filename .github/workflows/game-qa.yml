@@ -23,6 +23,11 @@ on:
         required: false
         default: '["none", "0.6.13", "0.8.15"]'
 
+      bridge:
+        description: "false: leave the mod's Sodium hooks out, to see what Sodium does without them"
+        required: false
+        default: "true"
+
 permissions:
   contents: read
 
@@ -75,6 +80,7 @@ jobs:
           LOADER: ${{ matrix.loader }}
           SODIUM: ${{ matrix.sodium }}
           SCENES: ${{ matrix.scenes }}
+          BRIDGE: ${{ inputs.bridge }}
           LIBGL_ALWAYS_SOFTWARE: "1"
           # No sound card on the runner: OpenAL's silent device, so the soundscape still runs.
           ALSOFT_DRIVERS: "null"
@@ -82,6 +88,7 @@ jobs:
           set +e -uo pipefail
           chmod +x gradlew
           args=("-PlwScenes=$SCENES")
+          if [ "$BRIDGE" = false ]; then args+=("-PlwSodiumBridge=false"); fi
           if [ "$SODIUM" != none ]; then
             args+=("-PlwSodium=$SODIUM")
             # Sodium asks for a newer NeoForge than the mod does. Without it the game waits on its error screen.
@@ -96,7 +103,7 @@ jobs:
           env -u CI timeout 30m xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew "$task" --no-daemon "${args[@]}" > play.log 2>&1
           code=$?
           echo "gradle exit $code"
-          grep -nE "ERROR|WARN|Exception|livingworld|Living World|sodium" play.log | grep -v "\[autotest\]" | cut -c1-400 | head -150
+          grep -nE "ERROR|WARN|Exception|livingworld|Living World|sodium|position|filled" play.log | grep -v "\[autotest\]" | cut -c1-400 | head -150
           echo "::group::end of the log"; tail -60 play.log | cut -c1-600; echo "::endgroup::"
           report="$out/livingworld-autotest/report.txt"
           test -f "$report" || { echo "::error::no report: the game did not get as far as the scenes"; exit 1; }

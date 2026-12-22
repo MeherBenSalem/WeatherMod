@@ -57,6 +57,9 @@ neoForge {
             if (project.hasProperty('lwScenes')) {
                 systemProperty 'livingworld.autotest.only', project.property('lwScenes').toString()
             }
+            if (project.hasProperty('lwSodiumBridge')) {
+                systemProperty 'livingworld.sodium.bridge', project.property('lwSodiumBridge').toString()
+            }
         }
     }
     mods {

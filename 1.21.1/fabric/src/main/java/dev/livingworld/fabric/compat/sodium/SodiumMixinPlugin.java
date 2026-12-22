@@ -21,7 +21,9 @@ public final class SodiumMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void onLoad(String mixinPackage) {
         Optional<ModContainer> sodium = FabricLoader.getInstance().getModContainer("sodium");
-        apply = sodium.isPresent() && sodium.get().getMetadata().getVersion().getFriendlyString().matches("0\\.[678]\\..*");
+        // To tell whether something seen under Sodium comes from here: -Dlivingworld.sodium.bridge=false.
+        apply = sodium.isPresent() && !"false".equals(System.getProperty("livingworld.sodium.bridge"))
+                && sodium.get().getMetadata().getVersion().getFriendlyString().matches("0\\.[678]\\..*");
     }
 
     @Override

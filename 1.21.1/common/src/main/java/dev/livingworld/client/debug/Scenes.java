@@ -773,7 +773,10 @@ final class Scenes {
             waitTicks(6);
             look(0f, 45f);
             waitTicks(6);
+            AutoTest.noteLight(8);
             shot("69_player_prints_on_sand");
+            AutoTest.remesh();
+            shot("69b_player_prints_meshed_again");
             expect("the player leaves footprints on sand", () -> FootprintTracker.INSTANCE.placed >= 6);
             cmd("execute at @s run tp @s ~ ~ ~9");
             look(0f, 38f);

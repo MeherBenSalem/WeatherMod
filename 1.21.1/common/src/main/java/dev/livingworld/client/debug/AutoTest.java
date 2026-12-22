@@ -257,6 +257,29 @@ public final class AutoTest {
         waitTicks(40);
     }
 
+    /** Logs the daylight the client and the server each have for the blocks ahead of the player, at foot height. */
+    static void noteLight(int blocks) {
+        add((client, t) -> {
+            StringBuilder line = new StringBuilder("sky light ahead, client/server:");
+            net.minecraft.core.Direction ahead = client.player.getDirection();
+            ServerLevel server = client.getSingleplayerServer().getLevel(client.level.dimension());
+            for (int i = 0; i <= blocks; i++) {
+                BlockPos p = client.player.blockPosition().relative(ahead, i);
+                line.append(' ').append(client.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, p))
+                        .append('/').append(server.getBrightness(net.minecraft.world.level.LightLayer.SKY, p))
+                        .append(client.level.canSeeSky(p) ? "" : " (covered)");
+            }
+            log(line.toString());
+            return true;
+        });
+    }
+
+    /** Has every chunk in view meshed again, which shows whether what was drawn before was out of date. */
+    static void remesh() {
+        run(() -> Minecraft.getInstance().levelRenderer.allChanged());
+        waitTicks(100);
+    }
+
     static void cmd(String command) {
         add((client, t) -> {
             client.player.connection.sendCommand(command);

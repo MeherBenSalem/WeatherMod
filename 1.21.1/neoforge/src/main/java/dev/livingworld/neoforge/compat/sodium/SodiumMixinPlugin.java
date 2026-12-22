@@ -23,6 +23,10 @@ public final class SodiumMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void onLoad(String mixinPackage) {
         apply = false;
+        // To tell whether something seen under Sodium comes from here: -Dlivingworld.sodium.bridge=false.
+        if ("false".equals(System.getProperty("livingworld.sodium.bridge"))) {
+            return;
+        }
         // Mixin configurations are read before the mods themselves are constructed, so the list of mod
         // files that were found is all there is to ask.
         ModFileInfo file = LoadingModList.get().getModFileById(MOD_ID);

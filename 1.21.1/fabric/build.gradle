@@ -35,6 +35,9 @@ tasks.register('prodAutotest', net.fabricmc.loom.task.prod.ClientProductionRunTa
     if (project.hasProperty('lwScenes')) {
         jvmArgs.add("-Dlivingworld.autotest.only=${project.property('lwScenes')}")
     }
+    if (project.hasProperty('lwSodiumBridge')) {
+        jvmArgs.add("-Dlivingworld.sodium.bridge=${project.property('lwSodiumBridge')}")
+    }
     runDir = project.file('../run')
     useXVFB = false
 }
