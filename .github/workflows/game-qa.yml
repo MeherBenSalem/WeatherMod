@@ -75,7 +75,7 @@ jobs:
           # No sound card on the runner: OpenAL's silent device, so the soundscape still runs.
           ALSOFT_DRIVERS: "null"
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           chmod +x gradlew
           args=("-PlwScenes=$SCENES")
           if [ "$SODIUM" != none ]; then

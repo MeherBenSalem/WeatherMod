@@ -1,9 +1,13 @@
 # Living World — compatibility
 
-**Target:** Minecraft 1.20.1 and Java 17, on either loader:
+**Target:** Minecraft 1.20.1 (Java 17) on Fabric or Forge, and Minecraft 1.21.1 (Java 21) on Fabric or NeoForge:
 
-- **Fabric:** Fabric Loader ≥ 0.15 and Fabric API.
-- **Forge:** Forge ≥ 47.2.0, nothing else.
+- **Fabric:** Fabric API, and Fabric Loader ≥ 0.15 on 1.20.1 or ≥ 0.16 on 1.21.1.
+- **Forge (1.20.1):** Forge ≥ 47.2.0, nothing else.
+- **NeoForge (1.21.1):** NeoForge ≥ 21.1.80, nothing else.
+
+The 1.21.1 version has everything the 1.20.1 one has. What this page says of Forge holds for NeoForge unless it says
+otherwise; the class and method names are 1.20.1's, and a few have moved in 1.21.1.
 
 The two jars are built from the same code and behave the same. Where the loaders differ in how the mod
 plugs in, the tables below say so. A Fabric client and a Forge server (or the other way round) cannot talk
@@ -55,7 +59,7 @@ off until an operator turns it on: it places snow layers and ice, and removes on
 ## The Sodium bridge
 
 Sodium draws terrain with its own shader, so the mod's overrides of the vanilla terrain shaders do nothing
-there. With Sodium 0.5.x installed the mod instead:
+there. With Sodium 0.5.x (Minecraft 1.20.1) installed the mod instead:
 
 1. **Adds to Sodium's terrain shader as it is loaded.** The text of `blocks/block_layer_opaque.vsh` and `.fsh`
    is patched at six lines it expects to find. If any is missing or appears twice the stage is left as Sodium
@@ -72,7 +76,13 @@ other version nothing is hooked, and water, sway and seasonal colours stay off a
 
 ### Embeddium (Forge)
 
-Embeddium 0.3.x is Sodium 0.5 ported to Forge. It keeps Sodium's class names, its vertex layout and, but for
+**On Minecraft 1.21.1** the bridge is written for Sodium 0.6, 0.7 and 0.8, on Fabric and NeoForge alike. It works the same
+way, with one difference: from 0.6 on Sodium packs both light values into a byte each, so there is no spare byte above
+them. The tag goes into the material byte instead, of which Sodium uses three bits and leaves five. Sodium's own shader
+never looks at those five, so nothing changes if the patch is not applied. Embeddium 1.x for 1.21.1 is not supported:
+the mod runs with it, but water keeps Embeddium's look and plants do not sway or change colour.
+
+Embeddium 0.3.x (Minecraft 1.20.1) is Sodium 0.5 ported to Forge. It keeps Sodium's class names, its vertex layout and, but for
 two additions, its terrain shader, so on Forge the same bridge is hooked into Embeddium at the same four
 places, by mixins of the Forge module's own. The shader patch, the tags and the per-frame values are shared
 code. The two additions are allowed for:
@@ -97,7 +107,7 @@ On Fabric:
 | Fabulous graphics | Not tested | Expected to work; translucent ordering of the mod's particles relative to water may differ slightly because they are drawn after the transparency composite, and the water shading has only been run on Fancy. |
 | Sodium 0.5.x | **Tested** (0.5.11) | Everything, including realistic water, vegetation sway and seasonal colours through the bridge above. |
 | Sodium + Iris, no shader pack | **Tested** (Sodium 0.5.11 + Iris 1.7.2) | As Sodium: the bridge patched both shader stages, and water, sway and seasonal colours appeared as they do without Iris. |
-| Sodium 0.6 and newer | Not tested | The bridge does not apply, so water keeps Sodium's look and plants do not sway or change colour. Everything that is not part of the terrain (sky, clouds, weather, footprints, the atmosphere pass, sound) does not depend on it. |
+| Sodium 0.6 and newer on Minecraft 1.20.1 | Not tested | The bridge there does not apply, so water keeps Sodium's look and plants do not sway or change colour. Everything that is not part of the terrain (sky, clouds, weather, footprints, the atmosphere pass, sound) does not depend on it. |
 | Iris with a shader pack | **Not tested** | By default (*Compatibility → Yield to shader packs*) the mod stops using its own programs: no atmosphere pass (no heat shimmer, mist, wet ground, puddles, cloud layer, eye adaptation, bloom, film look), no realistic water (the pack shades water), no sway or seasonal colours, no lit footprints (simple pre-shaded prints instead), no lens droplets (frost falls back to a plain overlay). Precipitation, particles and footprints are drawn with the stock particle program, which the pack shades. Fog distance and colour still work. |
 
 On Forge:

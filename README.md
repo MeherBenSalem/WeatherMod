@@ -1,7 +1,6 @@
 # Living World
 
-An environmental realism engine for Minecraft 1.20.1 (Fabric and Forge) and 1.21.1, 26.2 and 26.3 (Fabric and
-NeoForge). It replaces "weather as a toggle" with one
+An environmental realism engine for Minecraft 1.20.1 (Fabric and Forge) and 1.21.1 (Fabric and NeoForge). It replaces "weather as a toggle" with one
 shared simulation — temperature, humidity, wind, precipitation, ground wetness, shelter — and lets every
 visual and audible effect read from it, so the world reacts as a whole:
 
@@ -33,18 +32,16 @@ Two rules that a server can switch on are the exceptions: winters that place rea
 that grow with the seasons (see [Seasonal gameplay](#seasonal-gameplay)).
 
 No shader pack is needed. The water shading, vegetation sway and seasonal foliage colours work on the
-vanilla renderer and with Sodium 0.5 (Fabric) or Embeddium 0.3 (Forge), whose terrain shader the mod
-extends to do the same. Under an Iris or Oculus shader pack those three are off and the pack is left in
+vanilla renderer and with Sodium (0.5 on Minecraft 1.20.1, 0.6 to 0.8 on 1.21.1) or Embeddium 0.3 (Forge
+1.20.1), whose terrain shader the mod extends to do the same. Under an Iris or Oculus shader pack those three are off and the pack is left in
 charge. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
-Not every version can draw everything. On 1.21.1 the Sodium bridge is not available, so with Sodium installed
-the water shading, vegetation sway and seasonal foliage colours are missing from the terrain Sodium draws (the
-vanilla renderer is unaffected). On 26.2 and 26.3 the game's new renderer has no place for the mod's own shaders:
-the see-through water, volumetric clouds and cloud shadows, sky and fog tint, vegetation sway and seasonal foliage
-tint, the atmosphere pass (heat haze, mist, wet ground and puddles, light shafts, colour grading, bloom, film look,
-vignette, exposure adaptation), lens droplets and the temperature tint, lit footprints and tumbling dropped items
-are not drawn there. The simulation, weather, seasons, wind, rain and snow, particles, footprints, frost, sound,
-camera effects, commands and seasonal gameplay are the same on every version.
+**26.2 and 26.3 are not released.** They build from this repository, but the game's new renderer has no place for
+the mod's own shaders: the see-through water, volumetric clouds and cloud shadows, sky and fog tint, vegetation sway
+and seasonal foliage tint, the atmosphere pass (heat haze, mist, wet ground and puddles, light shafts, colour grading,
+bloom, film look, vignette, exposure adaptation), lens droplets and the temperature tint, lit footprints and tumbling
+dropped items are not drawn there. The simulation, weather, seasons, wind, rain and snow, particles, footprints,
+frost, sound, camera effects, commands and seasonal gameplay are the same on every version.
 
 > Status: a complete, buildable first release. What is done, partial and missing is listed honestly in
 > [docs/FEATURES.md](docs/FEATURES.md). Read "What has and has not been verified" below before judging it.
@@ -55,16 +52,12 @@ camera effects, commands and seasonal gameplay are the same on every version.
 |---|---|---|---|---|
 | 1.20.1 | Fabric | `livingworld-fabric-1.20.1-1.0.0.jar` | Fabric API | 17 |
 | 1.20.1 | Forge | `livingworld-forge-1.20.1-1.0.0.jar` | — | 17 |
-| 1.21.1 | Fabric | `livingworld-fabric-1.21.1-1.0.0.jar` | Fabric API | 21 |
-| 1.21.1 | NeoForge | `livingworld-neoforge-1.21.1-1.0.0.jar` | — | 21 |
-| 26.2 | Fabric | `livingworld-fabric-26.2-1.0.0.jar` | Fabric API | 25 |
-| 26.2 | NeoForge | `livingworld-neoforge-26.2-1.0.0.jar` | — | 25 |
-| 26.3 | Fabric | `livingworld-fabric-26.3-1.0.0.jar` | Fabric API | 25 |
-| 26.3 | NeoForge | `livingworld-neoforge-26.3-1.0.0.jar` | — | 25 |
+| 1.21.1 | Fabric | `livingworld-fabric-1.21.1-1.1.0.jar` | Fabric API | 21 |
+| 1.21.1 | NeoForge | `livingworld-neoforge-1.21.1-1.1.0.jar` | — | 21 |
 
 Mod Menu is optional on Fabric (it adds a settings button); on Forge and NeoForge the mod list's *Config* button
 opens the settings. Each Fabric jar is for exactly its Minecraft version; the Forge and NeoForge jars accept that
-version's hotfixes only where they exist (`[1.20.1, 1.20.2)`, `[1.21.1, 1.21.2)`, `[26.2, 26.3)`, `[26.3, 26.4)`).
+version's hotfixes only where they exist (`[1.20.1, 1.20.2)`, `[1.21.1, 1.21.2)`).
 
 Every jar is built from one code base per Minecraft version: everything the mod does lives in a module that knows
 nothing of the loader, and each loader gets a thin module that plugs it in (see [Source layout](#source-layout)).
@@ -196,13 +189,14 @@ Design decisions worth knowing:
 - **Lightning is a light with a position.** A stroke lights the terrain that faces it, less with
   distance, and the cloud above it from inside, instead of flashing the whole screen evenly.
 - **Sodium without replacing Sodium.** Sodium draws terrain with its own shader and has no spare vertex
-  attribute. The mod writes a one-byte tag into the unused high byte of each vertex's light coordinate
-  while Sodium meshes a chunk (plant and how far up it, water, facing the sky), adds a few lines to
+  attribute. The mod writes a small tag into bits of the vertex that Sodium leaves unused (above the light
+  coordinate in Sodium 0.5, in the material byte from 0.6 on) while Sodium meshes a chunk (plant and how far up it, water, facing the sky), adds a few lines to
   Sodium's terrain shader as it is loaded, and hands that shader the same per-frame values the vanilla
   overrides get. The water, sway and season code itself is one set of GLSL files used by both. If a
   line the patch hangs on is missing (another Sodium version), the patch is not applied and Sodium is
   left exactly as it was. Embeddium, the port of Sodium 0.5 that Forge players use, keeps Sodium's class
-  names and shaders, so the Forge module hooks it in the same four places and shares the rest.
+  names and shaders, so the Forge module hooks it in the same four places and shares the rest. On 1.21.1
+  Sodium itself runs on both loaders, and one set of hooks serves both.
 - **Stateless precipitation.** A raindrop is a function of its index and two accumulated offsets (how
   far the rain has fallen, how far the wind has carried it). Thousands of streaks cost one hash and one
   quad each, lean with the wind, and are hidden under whatever would have stopped them.
@@ -319,6 +313,8 @@ scene run and the Sodium/Iris dev clients exist on 1.20.1 and 1.21.1 only):
 | `gradlew :forge:runAutotest [-PlwScenes=desert,snow]` | The same on Forge |
 | `gradlew :fabric:runAutotest -PlwCompat=sodium[,iris]` | With Sodium (and Iris) added to the Fabric dev client (1.20.1) |
 | `gradlew :forge:runAutotest -PlwCompat=embeddium[,oculus]` | With Embeddium (and Oculus) added to the Forge dev client (1.20.1) |
+| `gradlew :fabric:runAutotest -PlwSodium=0.8.15` / `gradlew :neoforge:runAutotest -PlwSodium=0.8.15` | With that Sodium in the dev client (1.21.1; for Sodium 0.8 on NeoForge add `-Pneoforge_version=21.1.267`) |
+| `gradlew :fabric:prodAutotest [-PlwSodium=0.8.15]` | The scene run with the finished Fabric jar in an official game (1.21.1) |
 | `gradlew :fabric:runAutotest -PlwScenes=marketing` | Captures the listing screenshots and clips (see [marketing/README.md](marketing/README.md)) |
 | `gradlew generateAssets` | Regenerate the textures |
 

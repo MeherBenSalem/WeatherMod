@@ -40,7 +40,7 @@ function of the world's day counter (see `Seasons`), so clients agree on it with
 | Winter showers fall as snow | ✅ | Decided by the air temperature in the cold part of the year. Never the reverse: biomes where the world keeps snow on the ground keep snowing. |
 | Snow lying through the winter | 🟡 | The screen-space snow cover stays between snowfalls on cold ground, and grass and leaves are whitened at any distance. Other distant surfaces (stone, roofs, sand) only whiten within about 40 blocks. This is a look only; real snow and ice are the next row. |
 | Real snow build-up and freezing lakes | ✅ | Opt-in, off by default (`/livingworld season snow on`). Where the season brings the mean temperature below 3 °C, snow layers settle while it snows and build up to `maxSnowLayers` (2); below 0 °C still water that touches a bank or other ice freezes, so lakes close from the edges inward. Above 5 °C the thaw removes them again, a layer at a time. Dry biomes get neither, light sources (block light 10 or more) keep both away, and biomes where the game itself snows are left to the game. Every block placed is recorded, and only recorded blocks are ever removed: the player's own snow and ice and the snow of always-snowy biomes are left alone (checked in the test run). The record holds 400,000 blocks; past that, winter stops placing more. Works near players only (within 64 blocks), a few columns per tick, on the topmost block of each column, so flowing water and water under a roof do not freeze. |
-| Foliage and grass change colour | 🟡 | Spring green with the odd tree in blossom, autumn gold/orange/red tree by tree, brown and bleached in winter; conifers stay green. Done in the terrain vertex shader: on the vanilla renderer and with Sodium 0.5, **not under a shader pack**; on the vanilla renderer leaves only change on Fancy graphics. Trees do not lose their leaves, they only look bare. Dry-biome grass (savanna, badlands, swamp) is left as it is. |
+| Foliage and grass change colour | 🟡 | Spring green with the odd tree in blossom, autumn gold/orange/red tree by tree, brown and bleached in winter; conifers stay green. Done in the terrain vertex shader: on the vanilla renderer and with Sodium, **not under a shader pack**; on the vanilla renderer leaves only change on Fancy graphics. Trees do not lose their leaves, they only look bare. Dry-biome grass (savanna, badlands, swamp) is left as it is. |
 | More leaves fall in autumn, in the colours the trees have turned | ✅ | |
 | Seasonal crop growth | ✅ | Opt-in, off by default (`/livingworld season crops on`). Crops, stems, saplings, sweet berry bushes and cocoa grow at 125 % of the vanilla rate in spring, 100 % in summer, 70 % falling to 60 % in autumn and 20 % in winter, scaled by how strong the seasons are in that biome. Plants with less than 5 sky light (indoors, underground) are left alone. It works by skipping or repeating the block's own random tick, so modded crops that extend the vanilla crop classes follow it and others do not. The rates are unit-tested; a field has not been grown through a year in the game. |
 | Calendar on the HUD | ✅ | Optional (*Climate & Temperature → Calendar*): the season, the day within it and a bar for the year, top left. |
@@ -98,7 +98,7 @@ function of the world's day counter (see `Seasons`), so clients agree on it with
 | Global direction, base speed, gusts, smooth variation | ✅ | Deterministic in world time, so all clients agree with zero packets. |
 | Biome, altitude and storm influence; shelter approximation | ✅ | |
 | Affects rain, snow, sand, particles, leaves, mist, audio, footprints | ✅ | |
-| Affects foliage, grass, flowers | 🟡 | GPU sway in the terrain vertex shader, confirmed in-game on the vanilla renderer and with Sodium 0.5 (grass fields lean and roll with the wind, leaves shift). Gusts are a pattern carried by the wind's accumulated travel, so they cross a field at the wind's pace and stop when it does. **Not active under a shader pack**; on the vanilla renderer leaves only sway on Fancy graphics. |
+| Affects foliage, grass, flowers | 🟡 | GPU sway in the terrain vertex shader, confirmed in-game on the vanilla renderer and with Sodium (grass fields lean and roll with the wind, leaves shift). Gusts are a pattern carried by the wind's accumulated travel, so they cross a field at the wind's pace and stop when it does. **Not active under a shader pack**; on the vanilla renderer leaves only sway on Fancy graphics. |
 | Affects smoke | 🟡 | The mod's own smoke/ash only; vanilla particles are untouched. |
 | Affects water surface motion | 🟡 | Still air leaves water nearly smooth and slow; wind speeds the waves up, steepens the ones heading downwind, carries the ripples along and raises surf at the shore (see Water). It is a procedural wave model, not a fluid simulation. |
 
@@ -145,7 +145,7 @@ function of the world's day counter (see `Seasons`), so clients agree on it with
 ## 7. Water
 
 The water itself is shaded by the mod on the vanilla renderer and, through a patch to Sodium's terrain
-shader, with Sodium 0.5 (see COMPATIBILITY.md). **Under an Iris shader pack the rows marked "terrain
+shader, with Sodium (see COMPATIBILITY.md). **Under an Iris shader pack the rows marked "terrain
 shader" are inactive** and water keeps the look the pack gives it.
 
 | Feature | Status | Notes |
@@ -204,7 +204,7 @@ shader" are inactive** and water keeps the look the pack gives it.
 | Unit tests | ✅ | 37 tests on the pure simulation (including the calendar, seasonal growth and when winter freezes and thaws), the decal store, the synthesiser and the patch applied to Sodium's and Embeddium's shader. |
 | Automated in-game scene run with screenshots | ✅ | `gradlew :fabric:runAutotest` and `gradlew :forge:runAutotest`: the same scenes on either loader. |
 | Frame sequences in the scene run | ✅ | A scene can record a short run of frames and measure how much of the picture changes from one to the next, and how much changes and changes straight back (flicker). Used on the water in a calm and in a gale, on surf, and on leaves in a breeze, where the run fails if more than 2% of the picture flickers. It tells motion from stillness and flicker from motion; it does not say whether the motion looks right. |
-| Sodium support for water, sway and seasons | 🟡 | Sodium 0.5.x on Fabric and Embeddium 0.3.x on Forge only. See COMPATIBILITY.md for how it works and what was run. |
+| Sodium support for water, sway and seasons | 🟡 | Minecraft 1.20.1: Sodium 0.5.x on Fabric and Embeddium 0.3.x on Forge. Minecraft 1.21.1: Sodium 0.6 to 0.8 on Fabric and NeoForge. See COMPATIBILITY.md for how it works and what was run. |
 | Half-resolution buffers | 🟡 | The cloud layer over open sky, on Performance and Balanced. **Water reflections are not half-resolution:** water is shaded while the terrain is drawn, so there is no separate reflection pass to shrink; that would need the reflections moved into a pass of their own. The Performance preset skips the reflection ray instead. |
 | In-game A/B benchmark | ✅ | `/livingworld benchmark`. |
 

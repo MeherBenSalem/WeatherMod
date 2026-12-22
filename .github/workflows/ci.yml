@@ -58,6 +58,17 @@ jobs:
         run: node .github/scripts/detect-jar-meta.test.js
       - name: Check the 8 targets, one version and metadata ranges
         run: python3 scripts/check_targets.py workspaces
+      # What Publish would upload: the released Minecraft versions, and never one that is on hold.
+      - name: Check that versions on hold are never uploaded
+        run: |
+          version="$(python3 scripts/check_targets.py version)"
+          mkdir -p "$RUNNER_TEMP/names"
+          python3 -c 'import sys; sys.path.insert(0, "scripts"); import check_targets as c; print("\n".join(c.expected_names(sys.argv[1])))' "$version" \
+            | while IFS= read -r name; do touch "$RUNNER_TEMP/names/$name"; done
+          python3 scripts/check_targets.py release --version "$version" --dir "$RUNNER_TEMP/names" | tee upload.txt
+          test "$(wc -l < upload.txt)" -eq 4
+          if grep -E -- '-26\.[0-9]+-' upload.txt; then exit 1; fi
+          if python3 scripts/check_targets.py release --version "$version" --dir "$RUNNER_TEMP/names" --minecraft 26.2; then exit 1; fi
 
   aggregator:
     runs-on: ubuntu-latest

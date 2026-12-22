@@ -6,6 +6,8 @@
 #   2. the jars attached to the GitHub Release v<version>,
 #   3. a build from source: ./gradlew buildAll (the workspaces must be at <version>).
 # The run fails unless all 8 are found: 1.20.1 Fabric + Forge; 1.21.1, 26.2 and 26.3 Fabric + NeoForge.
+# Of the 8, only the Minecraft versions that are not on hold are uploaded (ON_HOLD in scripts/check_targets.py:
+# 26.2 and 26.3 for now).
 # Jar names are read by .github/scripts/detect-jar-meta.js (loader + Minecraft version per jar).
 #
 # Same-day guard (NightBeam convention): scripts/same_day_guard.mjs stops the run if this mod already had a
@@ -18,6 +20,7 @@
 #
 # Prove it first:  gh workflow run publish.yml -f version=1.0.0 -f dry_run=true
 # Release:         gh workflow run publish.yml -f version=1.0.0   (or: git tag v1.0.0 && git push origin v1.0.0)
+# One Minecraft:   gh workflow run publish.yml -f version=1.1.0 -f minecraft_version=1.21.1
 
 name: Publish
 
@@ -35,7 +38,7 @@ on:
         required: false
         default: "false"
       minecraft_version:
-        description: "Optional: upload only this Minecraft version's jars (1.20.1, 1.21.1, 26.2 or 26.3); the same-day guard still applies"
+        description: "Optional: upload only this Minecraft version's jars (1.20.1 or 1.21.1; 26.2 and 26.3 are on hold); the same-day guard still applies"
         required: false
 
 # One Publish at a time per repo, so two runs can't both pass the same-day guard.
@@ -190,22 +193,12 @@ jobs:
           set -euo pipefail
           # Exactly the 8 convention jars, one per loader + Minecraft pair, or the run stops here.
           python3 scripts/check_targets.py jars --version "$VERSION" --dir dist --list-file jar-list.txt
-          mapfile -t JARS < jar-list.txt
-          for jar in "${JARS[@]}"; do node .github/scripts/detect-jar-meta.js "$jar"; done
-          if [ -n "$MC_FILTER" ]; then
-            case "$MC_FILTER" in
-              1.20.1|1.21.1|26.2|26.3) ;;
-              *) echo "::error::minecraft_version must be 1.20.1, 1.21.1, 26.2 or 26.3, not ${MC_FILTER}"; exit 1 ;;
-            esac
-            FILTERED=()
-            for jar in "${JARS[@]}"; do
-              if [[ "$(basename "$jar")" == livingworld-*-"${MC_FILTER}"-"${VERSION}".jar ]]; then
-                FILTERED+=("$jar")
-              fi
-            done
-            JARS=("${FILTERED[@]}")
-            echo "Uploading only Minecraft ${MC_FILTER}:"
-          fi
+          while IFS= read -r jar; do node .github/scripts/detect-jar-meta.js "$jar"; done < jar-list.txt
+          # Of those, the ones to upload: never a Minecraft version that is on hold (ON_HOLD in check_targets.py).
+          echo "To upload:"
+          python3 scripts/check_targets.py release --version "$VERSION" --dir dist --minecraft "$MC_FILTER" --list-file upload-list.txt
+          mapfile -t JARS < upload-list.txt
+          test "${#JARS[@]}" -gt 0
           printf '%s\n' "${JARS[@]}"
           EOF=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
           echo "list<<$EOF" >> "$GITHUB_OUTPUT"

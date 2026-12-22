@@ -11,12 +11,10 @@ const { spawnSync } = require('child_process');
 
 // The release and what it runs on. A new Minecraft version or loader is one line here
 // (plus the platform line in curseforge/description.md).
-const RELEASE = { version: '1.0', name: 'An environmental realism engine' };
+const RELEASE = { version: '1.1', name: 'An environmental realism engine' };
 const VERSIONS = [
   { minecraft: '1.20.1', loaders: ['Fabric', 'Forge'] },
   { minecraft: '1.21.1', loaders: ['Fabric', 'NeoForge'] },
-  { minecraft: '26.2', loaders: ['Fabric', 'NeoForge'] },
-  { minecraft: '26.3', loaders: ['Fabric', 'NeoForge'] },
 ];
 const LOADERS = ['Fabric', 'Forge', 'NeoForge'].filter((loader) => VERSIONS.some((v) => v.loaders.includes(loader)));
 
@@ -172,7 +170,7 @@ const assets = {
       <div class="horizon" style="width:560px;margin-bottom:24px"></div>
       <div style="font-size:33px;color:${C.paper};line-height:1.3;font-weight:800">Water you can see through, a sky with real clouds,<br>four seasons and weather that arrives. No shader pack.</div>
       <div style="margin-top:28px">${LOADERS.map((l) => `<span class="pill">${l}</span>`).join('')}
-        <span style="font-family:Cond,sans-serif;font-size:24px;color:${C.haze};margin-left:6px;letter-spacing:.05em">Minecraft ${versionText} · works with Sodium 0.5</span></div>
+        <span style="font-family:Cond,sans-serif;font-size:24px;color:${C.haze};margin-left:6px;letter-spacing:.05em">Minecraft ${versionText} · works with Sodium</span></div>
     </div>`),
 
   icon: () => page(512, 512, iconArt, true),
@@ -183,7 +181,7 @@ const assets = {
       'Trees, builds and clouds are <b class="hi">mirrored on the surface</b>',
       'Glitter under a low sun and <b class="hi">caustics on the sand</b>, from above and when you dive',
       'Smooth in a calm; <b class="hi">waves, surf and damp sand</b> when the wind gets up',
-      'No shader pack, and it works with <b class="hi">Sodium 0.5</b>'],
+      'No shader pack, and it works with <b class="hi">Sodium</b>'],
     art: `<div style="position:relative">${framed('lake_noon.jpg', 940, 529, 'center', `border-color:${C.water}`)}${label('Noon, a light breeze', C.water, 'left:18px;top:18px')}
       <div style="position:absolute;right:-24px;bottom:-70px">${framed('lake_sunset.jpg', 420, 236, 'center', `border-color:${C.sun}`)}</div>
       ${label('The same shore at sunset', C.sun, 'right:-6px;bottom:178px;font-size:15px')}</div>

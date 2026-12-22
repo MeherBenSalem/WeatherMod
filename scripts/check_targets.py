@@ -9,6 +9,9 @@
       Exactly one jar per supported loader + Minecraft pair, named <mod_id>-<loader>-<minecraft>-<version>.jar,
       and no other loader jar for that version. Prints the 8 paths (and writes them to --list-file).
 
+  python3 scripts/check_targets.py release --version 2.0.1 --dir dist [--minecraft 1.21.1] [--list-file jars.txt]
+      The jars Publish may upload: the ones above without the Minecraft versions in ON_HOLD, or only one version's.
+
   python3 scripts/check_targets.py version
       Prints the shared workspace version (fails if the workspaces differ).
 """
@@ -27,6 +30,10 @@ TARGETS = {
     '26.2': ('fabric', 'neoforge'),
     '26.3': ('fabric', 'neoforge'),
 }
+# Built and checked with the rest, but never uploaded. On 26.2 and 26.3 the mod's water, clouds, sky colours, plant
+# sway and atmosphere effects are missing, and whether to release it like that is Maher's open decision (asked
+# 23 Nov 2026). To release them, take them out of here; the listing and the banner then have to name them too.
+ON_HOLD = ('26.2', '26.3')
 ALL_LOADERS = ('fabric', 'forge', 'neoforge')
 # The exact minecraft_version_range each workspace may declare (stays inside its own line).
 RANGES = {
@@ -140,6 +147,11 @@ def main(argv=None):
     jars.add_argument('--version', required=True)
     jars.add_argument('--dir', required=True)
     jars.add_argument('--list-file')
+    release = sub.add_parser('release')
+    release.add_argument('--version', required=True)
+    release.add_argument('--dir', required=True)
+    release.add_argument('--minecraft', default='')
+    release.add_argument('--list-file')
     args = parser.parse_args(argv)
 
     if args.cmd in ('workspaces', 'version'):
@@ -165,6 +177,15 @@ def main(argv=None):
     if errors:
         print(f'Expected exactly the 8 convention jars for {args.version} in {args.dir}/', file=sys.stderr)
         return 1
+    if args.cmd == 'release':
+        if args.minecraft and args.minecraft not in TARGETS:
+            print(f'::error::--minecraft must be one of {", ".join(TARGETS)}, not {args.minecraft}')
+            return 1
+        if args.minecraft in ON_HOLD:
+            print(f'::error::Minecraft {args.minecraft} is on hold (ON_HOLD in scripts/check_targets.py) and is not released')
+            return 1
+        names = expected_names(args.version)
+        paths = [p for p in paths if names[p.name][1] not in ON_HOLD and args.minecraft in ('', names[p.name][1])]
     for p in paths:
         print(p)
     if args.list_file:
