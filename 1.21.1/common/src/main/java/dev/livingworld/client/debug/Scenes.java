@@ -174,6 +174,7 @@ final class Scenes {
             cmd("time set 6000");
             look(0f, 14f);
             waitTicks(120);
+            AutoTest.waitForLight(14, 1200);
             note("water_noon");
             shot("30_water_noon");
             expect("translucent terrain shader accepts the water uniforms", dev.livingworld.client.render.WaterShading::shaderBound);
@@ -534,6 +535,7 @@ final class Scenes {
             cmd("livingworld wind set 0");
             look(0f, 14f);
             waitTicks(160);
+            AutoTest.waitForLight(14, 1200);
             note("water_calm");
             shot("40_water_calm_a");
             waitTicks(5);
@@ -764,6 +766,7 @@ final class Scenes {
             cmd("execute at @s run fill ~-1 ~-1 ~-14 ~1 ~-1 ~-1 minecraft:sand");
             cmd("execute at @s run fill ~-1 ~ ~-14 ~1 ~3 ~-1 minecraft:air");
             waitTicks(30);
+            AutoTest.waitForLight(7, 1200);
             AutoTest.run(() -> FootprintTracker.INSTANCE.placed = 0);
             look(180f, 20f);
             walk(40, false);

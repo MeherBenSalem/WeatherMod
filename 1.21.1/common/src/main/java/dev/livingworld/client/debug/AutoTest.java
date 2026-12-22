@@ -234,6 +234,29 @@ public final class AutoTest {
         add((client, t) -> t >= ticks);
     }
 
+    /**
+     * Waits until daylight has reached the ground dug open around the player. The game relights in its own time,
+     * which on a slow machine is long after the blocks have changed; until then the ground is drawn dark, with or
+     * without this mod.
+     */
+    static void waitForLight(int radius, int atMostTicks) {
+        add((client, t) -> {
+            int dark = 0;
+            BlockPos feet = client.player.blockPosition();
+            for (BlockPos p : BlockPos.betweenClosed(feet.offset(-radius, 1, -radius), feet.offset(radius, 1, radius))) {
+                if (client.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, p.getX(), p.getZ()) <= p.getY()
+                        && client.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, p) < 15) {
+                    dark++;
+                }
+            }
+            if (t == 0 || dark == 0 || t >= atMostTicks) {
+                log("open ground the game has not lit yet: " + dark + " columns after " + t + " ticks");
+            }
+            return dark == 0 || t >= atMostTicks;
+        });
+        waitTicks(40);
+    }
+
     static void cmd(String command) {
         add((client, t) -> {
             client.player.connection.sendCommand(command);
