@@ -306,6 +306,8 @@ public final class LWConfigScreen extends Screen {
         // draws it first itself and its own panels over it, so the second call is skipped.
         if (!backgroundDrawn) {
             super.renderBackground(context, mouseX, mouseY, delta);
+            // The blur alone leaves a bright sky too light to read the header and the descriptions on.
+            context.fillGradient(0, 0, width, height, 0x90101010, 0xA0101010);
         }
     }
 
