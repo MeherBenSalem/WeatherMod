@@ -84,8 +84,8 @@ jobs:
           args=("-PlwScenes=$SCENES")
           if [ "$SODIUM" != none ]; then
             args+=("-PlwSodium=$SODIUM")
-            # Sodium 0.8 asks for a newer NeoForge than the mod does.
-            if [ "$LOADER" = neoforge ] && [[ "$SODIUM" == 0.8.* ]]; then args+=("-Pneoforge_version=21.1.267"); fi
+            # Sodium asks for a newer NeoForge than the mod does. Without it the game waits on its error screen.
+            if [ "$LOADER" = neoforge ]; then args+=("-Pneoforge_version=21.1.267"); fi
           fi
           case "$LOADER" in
             fabric) task=:fabric:runAutotest; out=run ;;
@@ -93,7 +93,7 @@ jobs:
             neoforge) task=:neoforge:runAutotest; out=neoforge/run ;;
           esac
           # Loom starts the game on a hidden screen of its own when it sees CI; this one is the right size.
-          env -u CI xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew "$task" --no-daemon "${args[@]}" > play.log 2>&1
+          env -u CI timeout 30m xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew "$task" --no-daemon "${args[@]}" > play.log 2>&1
           code=$?
           echo "gradle exit $code"
           grep -nE "ERROR|WARN|Exception|livingworld|Living World|sodium" play.log | grep -v "\[autotest\]" | cut -c1-400 | head -150
