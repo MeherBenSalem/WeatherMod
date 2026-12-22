@@ -313,7 +313,7 @@ scene run and the Sodium/Iris dev clients exist on 1.20.1 and 1.21.1 only):
 | `gradlew :forge:runAutotest [-PlwScenes=desert,snow]` | The same on Forge |
 | `gradlew :fabric:runAutotest -PlwCompat=sodium[,iris]` | With Sodium (and Iris) added to the Fabric dev client (1.20.1) |
 | `gradlew :forge:runAutotest -PlwCompat=embeddium[,oculus]` | With Embeddium (and Oculus) added to the Forge dev client (1.20.1) |
-| `gradlew :fabric:runAutotest -PlwSodium=0.8.15` / `gradlew :neoforge:runAutotest -PlwSodium=0.8.15` | With that Sodium in the dev client (1.21.1; for Sodium 0.8 on NeoForge add `-Pneoforge_version=21.1.267`) |
+| `gradlew :fabric:runAutotest -PlwSodium=0.6.13` / `gradlew :neoforge:runAutotest -PlwSodium=0.8.15` | With that Sodium in the dev client (1.21.1; for Sodium 0.8 on NeoForge add `-Pneoforge_version=21.1.267`) |
 | `gradlew :fabric:prodAutotest [-PlwSodium=0.8.15]` | The scene run with the finished Fabric jar in an official game (1.21.1) |
 | `gradlew :fabric:runAutotest -PlwScenes=marketing` | Captures the listing screenshots and clips (see [marketing/README.md](marketing/README.md)) |
 | `gradlew generateAssets` | Regenerate the textures |

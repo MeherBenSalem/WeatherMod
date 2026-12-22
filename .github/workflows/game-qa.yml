@@ -53,6 +53,10 @@ jobs:
         loader: ${{ fromJSON(inputs.loaders) }}
         sodium: ${{ fromJSON(inputs.sodium) }}
         scenes: ${{ fromJSON(needs.plan.outputs.scenes) }}
+        exclude:
+          # The dev client's Loom cannot remap Sodium 0.8; fabric-jar covers it.
+          - loader: fabric
+            sodium: "0.8.15"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

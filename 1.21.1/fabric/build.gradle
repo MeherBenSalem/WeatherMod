@@ -17,11 +17,14 @@ dependencies {
     // See dev.livingworld.client.compat.sodium: compiled against, never bundled, never required.
     modCompileOnly("maven.modrinth:sodium:mc1.21.1-${sodium_version}-fabric") { transitive = false }
 
-    // Compatibility test: `gradlew :fabric:runAutotest -PlwSodium=0.8.15` adds that Sodium to the dev client only.
-    // `:fabric:prodAutotest` runs the finished jar the way a player has it, and takes the same option.
+    // Compatibility test: `gradlew :fabric:runAutotest -PlwSodium=0.6.13` adds that Sodium to the dev client only.
+    // `:fabric:prodAutotest -PlwSodium=0.8.15` runs the finished jar the way a player has it, with either line.
     productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
     if (project.hasProperty('lwSodium')) {
-        modLocalRuntime("maven.modrinth:sodium:mc1.21.1-${project.property('lwSodium')}-fabric") { transitive = false }
+        // This Loom cannot remap Sodium 0.8 for the dev client; the finished jar is tested with it instead.
+        if (project.property('lwSodium').toString().startsWith('0.6.')) {
+            modLocalRuntime("maven.modrinth:sodium:mc1.21.1-${project.property('lwSodium')}-fabric") { transitive = false }
+        }
         productionRuntimeMods("maven.modrinth:sodium:mc1.21.1-${project.property('lwSodium')}-fabric") { transitive = false }
     }
 }
