@@ -26,6 +26,8 @@ final class Scenes {
     private static final ClientEnvironment ENV = ClientEnvironment.INSTANCE;
     /** Decals already in the store when the desert scene begins (left by earlier scenes). */
     private static int decalsOnArrival;
+    /** How much of the picture changed from frame to frame with vegetation sway on. */
+    private static float swayOn;
 
     private Scenes() {
     }
@@ -42,7 +44,7 @@ final class Scenes {
         int[] counts = {1, 20, 64, 5, 1, 40, 1, 3};
         for (int i = 0; i < drops.length; i++) {
             cmd(String.format(java.util.Locale.ROOT,
-                    "execute at @s run summon item ~%.1f ~3.2 ~%.1f {PickupDelay:32767,Motion:[%.2fd,0.25d,0.05d],Item:{id:\"minecraft:%s\",Count:%db}}",
+                    "execute at @s run summon item ~%.1f ~3.2 ~%.1f {PickupDelay:32767,Motion:[%.2fd,0.25d,0.05d],Item:{id:\"minecraft:%s\",count:%d}}",
                     (i % 4 - 1.5) * 0.9, 2.6 + (i / 4) * 1.1, (i % 2 == 0 ? 0.06 : -0.06), drops[i], counts[i]));
         }
     }
@@ -83,7 +85,7 @@ final class Scenes {
         cmd("execute at @s run fill ~5 ~8 ~15 ~7 ~8 ~17 minecraft:birch_leaves[persistent=true]");
         cmd("execute at @s run fill ~-3 ~ ~15 ~2 ~ ~15 minecraft:poppy");
         cmd("execute at @s run fill ~9 ~ ~15 ~13 ~ ~15 minecraft:dandelion");
-        cmd("execute at @s run fill ~-13 ~ ~16 ~-10 ~ ~16 minecraft:grass");
+        cmd("execute at @s run fill ~-13 ~ ~16 ~-10 ~ ~16 minecraft:short_grass");
         cmd("execute at @s run fill ~14 ~ ~15 ~14 ~2 ~15 minecraft:red_terracotta");
         // A rock with a spring on top, falling straight into the shallows.
         cmd("execute at @s run fill ~10 ~ ~15 ~13 ~5 ~17 minecraft:stone");
@@ -101,7 +103,7 @@ final class Scenes {
             tpBiome("minecraft:plains", 0f, 22f);
             cmd("time set 6000");
             cmd("livingworld wind set 0.9");
-            cmd("execute at @s run fill ~-3 ~ ~2 ~3 ~ ~6 minecraft:grass replace air");
+            cmd("execute at @s run fill ~-3 ~ ~2 ~3 ~ ~6 minecraft:short_grass replace air");
             waitTicks(160);
             note("plains_wind");
             shot("20_plains_grass_wind");
@@ -111,6 +113,21 @@ final class Scenes {
                     () -> dev.livingworld.client.compat.Compat.SODIUM ? dev.livingworld.client.compat.sodium.SodiumState.ready()
                             : dev.livingworld.client.render.VegetationWind.wrappedModels > 100);
             expect("terrain shader accepts the wind uniforms", dev.livingworld.client.render.VegetationWind::shaderBound);
+            expect("under Sodium, plants went through the tagging hook in its block mesher",
+                    () -> !dev.livingworld.client.compat.Compat.SODIUM || dev.livingworld.client.compat.sodium.SodiumState.taggedPlants);
+            // Standing still in a gale: with the sway on the grass must move, with it off it must not.
+            AutoTest.clip("plains_sway_on", 6, 5, 0.4f, 1f);
+            AutoTest.run(() -> {
+                swayOn = AutoTest.clipChange;
+                dev.livingworld.client.config.ClientConfig.get().vegetationSway = false;
+            });
+            waitTicks(20);
+            AutoTest.clip("plains_sway_off", 6, 5, 0.4f, 1f);
+            expect("grass sways in the wind, and only because of the mod", () -> {
+                AutoTest.log("grass: " + swayOn + " of the picture changes with sway, " + AutoTest.clipChange + " without");
+                return swayOn > 0.03f && swayOn > AutoTest.clipChange * 1.5f;
+            });
+            AutoTest.run(() -> dev.livingworld.client.config.ClientConfig.get().vegetationSway = true);
             // The beds are sound instances that hand the engine a stream of their own, through a hook each
             // mod loader names differently. If the hook were not taken they would play the silent
             // placeholder file, end at once and never count as running.
@@ -156,6 +173,8 @@ final class Scenes {
             expect("translucent terrain shader accepts the water uniforms", dev.livingworld.client.render.WaterShading::shaderBound);
             expect("the water shader was fed this frame (the vanilla override, or Sodium's patched shader)",
                     () -> dev.livingworld.client.render.WaterShading.lastRan);
+            expect("under Sodium, water went through the tagging hook in its fluid mesher",
+                    () -> !dev.livingworld.client.compat.Compat.SODIUM || dev.livingworld.client.compat.sodium.SodiumState.taggedWater);
             expect("the terrain column cache follows terrain edits", () -> {
                 net.minecraft.client.player.LocalPlayer p = net.minecraft.client.Minecraft.getInstance().player;
                 float top = ENV.columns.top(p.getBlockX() + 16, p.getBlockZ() - 6);

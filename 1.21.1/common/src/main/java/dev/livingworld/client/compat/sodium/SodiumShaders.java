@@ -1,49 +1,55 @@
 package dev.livingworld.client.compat.sodium;
 
 import dev.livingworld.LivingWorld;
+import dev.livingworld.client.render.VegetationWind;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Patches the source of Sodium's terrain shader (Sodium 0.5.x) as it is loaded, so that it does what the
+ * Patches the source of Sodium's terrain shader (Sodium 0.6 to 0.8) as it is loaded, so that it does what the
  * mod's overrides of the vanilla terrain shaders do: sway vegetation, recolour foliage with the season
  * and shade water. Plain string work with no reference to Sodium's classes, so it can be unit-tested.
- *
- * <p>Embeddium 0.3.x, the port of Sodium 0.5 that Forge players use, has the same shader with two
- * additions, and both are allowed for: a second way of applying the vertex colour in the fragment stage,
- * and a second, uncompressed vertex format that has no room for the tag (see {@code V_TAG}).
  *
  * <p>The patch is anchored on a handful of lines of Sodium's shader. If any of them is missing from a
  * stage, that stage is returned untouched; the vertex stage alone is still useful (sway and seasons),
  * the fragment stage alone is harmless.
  *
- * <p>How vertices are told apart: Sodium's vertex format has no spare attribute, but its light
- * coordinate is two 16-bit numbers that only ever hold 0..240. The mod writes a tag into the high byte
- * of the first (see {@code SodiumBridge}); the patched shader reads the tag and masks it off before the
- * coordinate is used.
+ * <p>How vertices are told apart: Sodium's vertex has no spare attribute, but one of its bytes, the material,
+ * only uses its low three bits. The mod writes a five-bit code into the rest (see {@code SodiumBridge}):
  *
  * <pre>
- *   0x80  vegetation, with 0x10 = moves as a whole (leaves) and the low four bits = how far along the plant
- *   0x40  water
- *   0x20  the face looks at the sky (where snow settles)
+ *   0        nothing special
+ *   1        a face that looks at the sky (where snow settles)
+ *   2        water
+ *   4, 5     leaves, moving as a whole (5 = the face looks at the sky)
+ *   6, 7     hanging plants, moving as a whole but less
+ *   8, 9     cane and bamboo, less again
+ *   10..31   rooted plants, by how far along the plant the vertex is
  * </pre>
  */
 public final class SodiumShaders {
-    public static final int TAG_VEGETATION = 0x80;
-    public static final int TAG_WATER = 0x40;
-    public static final int TAG_UP = 0x20;
-    public static final int TAG_WHOLE = 0x10;
+    static final int CODE_UP = 1, CODE_WATER = 2, CODE_LEAVES = 4, CODE_HANGING = 6, CODE_CANE = 8, CODE_ROOTED = 10;
+    private static final int ROOTED_STEPS = 21;
 
     static final String VERTEX = "blocks/block_layer_opaque.vsh";
     static final String FRAGMENT = "blocks/block_layer_opaque.fsh";
 
     // ---- the lines of Sodium's shader the patch hangs on -------------------------------------------
-    private static final String V_IMPORTS = "#import <sodium:include/chunk_material.glsl>";
+    private static final String V_IMPORTS = "#import <sodium:include/chunk_matrices.glsl>";
+    private static final String V_ATTRIBUTE = "#import <sodium:include/chunk_vertex.glsl>";
     private static final String V_INIT = "    _vert_init();";
     private static final String V_POSITION = "    vec3 position = _vert_position + translation;";
-    private static final String V_COLOR = "    v_Color = _vert_color * _sample_lightmap(u_LightTex, _vert_tex_light_coord);";
+    private static final String V_COLOR = "    v_Color = _vert_color * texture(u_LightTex, _vert_tex_light_coord);";
     private static final String F_SAMPLER = "uniform sampler2D u_BlockTex;";
-    private static final String F_COLOR = "    // Apply per-vertex color";
-    /** Embeddium: the line that chooses between its two ways of applying the vertex colour. */
-    private static final String F_COLOR_CHOICE = "#ifdef USE_VANILLA_COLOR_FORMAT";
+    /** Where the block texture is read; what the colour is called differs between versions of Sodium. */
+    private static final Pattern F_TEXEL = Pattern.compile("(?m)^    vec4 (\\w+) = texture\\(u_BlockTex, v_TexCoord, \\w+\\);\\n");
+
+    /** Where the files the patch imports are, in the mod's own jar. */
+    private static final String OWN_NAMESPACE = "minecraft", OWN_PREFIX = "include/lw_";
 
     private static final String V_DECLARATIONS = """
 
@@ -65,44 +71,32 @@ public final class SodiumShaders {
             out vec3 v_LWLight;
             """;
 
-    /**
-     * Sodium always draws with its compressed vertex format. Embeddium can be told (in its options) to
-     * use one laid out like the game's own, where the light coordinate has no spare byte: nothing is
-     * tagged then (the loader module sees to that), and the shader reads no tag.
-     */
     private static final String V_TAG = """
 
-                // Living World: the high byte of the block-light coordinate carries a tag. Read it, then
-                // give the light coordinate back its own eight bits.
-            #ifdef USE_VERTEX_COMPRESSION
-                uint lwTag = (uint(a_LightCoord.x) >> 8u) & 0xFFu;
-                _vert_tex_light_coord = a_LightCoord & ivec2(0xFF);
-            #else
-                uint lwTag = 0u;
-            #endif
+                // Living World: the upper five bits of the material byte carry a code (see SodiumShaders.java).
+                uint lwCode = (a_LightAndData[2] >> 3u) & 31u;
+                bool lwWhole = lwCode >= 4u && lwCode <= 9u;
+                bool lwLeaf = lwCode == 4u || lwCode == 5u;
+                float lwUp = lwCode == 1u || lwCode == 5u || lwCode == 7u || lwCode == 9u ? 1.0 : 0.0;
+                float lwWeight = lwCode >= 10u ? float(lwCode - 10u) / 21.0
+                        : !lwWhole ? 0.0 : lwLeaf ? 1.0 : lwCode < 8u ? 0.8 : 0.5;
+                float lwOpen = clamp(_vert_tex_light_coord.y * 256.0 / 240.0, 0.0, 1.0);
             """;
 
     private static final String V_MOVE = """
 
                 // Living World: vegetation moves with the wind, and the water's surface rides a slow swell.
                 vec3 lwWorldPos = position + LWCamera;
-                bool lwLeaf = false;
                 v_LWWater = 0.0;
-                if ((lwTag & 0x80u) != 0u) {
-                    int lwKind = int((lwTag >> 4u) & 1u);
-                    float lwWeight = float(lwTag & 15u) / 15.0;
-                    lwLeaf = lwKind == 1 && (lwTag & 15u) == 15u;
-                    if (lwWeight > 0.0) {
-                        lwSway(position, lwWorldPos, lwKind, lwWeight);
-                    }
-                } else if ((lwTag & 0x40u) != 0u) {
+                if (lwWeight > 0.0) {
+                    lwSway(position, lwWorldPos, lwWhole ? 1 : 0, lwWeight);
+                } else if (lwCode == 2u) {
                     v_LWWater = 1.0;
                     if (LWWater.w > 0.001) {
                         // Only the surface moves: the bottom of a water block, and water with more water above
                         // it, sit on whole block heights and stay put so nothing ever opens a gap.
                         float lwHeight = fract(_vert_position.y);
                         float lwSurface = step(0.05, lwHeight) * step(lwHeight, 0.95);
-                        float lwOpen = clamp(float(_vert_tex_light_coord.y) / 240.0, 0.0, 1.0);
                         position.y += lwSwell(lwWorldPos.xz, LWWater.x) * 0.03 * LWWater.w * (0.45 + 0.9 * min(LWWind.z, 1.4))
                                 * (0.35 + 0.65 * lwOpen) * lwSurface;
                     }
@@ -113,11 +107,11 @@ public final class SodiumShaders {
                 // Living World: a biome tint is green-dominant; it follows the season. Everything else is left alone.
                 vec4 lwTinted = _vert_color;
                 if (dot(LWSeason, vec4(1.0)) > 0.001 && lwTinted.g > 0.03 && lwTinted.r < lwTinted.g * 0.93 && lwTinted.b < lwTinted.g * 0.93) {
-                    lwTinted.rgb = clamp(lwSeasonal(lwTinted.rgb, lwLeaf, lwWorldPos, (lwTag & 0x20u) != 0u ? 1.0 : 0.0), 0.0, 2.0);
+                    lwTinted.rgb = clamp(lwSeasonal(lwTinted.rgb, lwLeaf, lwWorldPos, lwUp), 0.0, 2.0);
                 }
-                vec4 lwLit = _sample_lightmap(u_LightTex, _vert_tex_light_coord);
+                vec4 lwLit = texture(u_LightTex, _vert_tex_light_coord);
                 v_Color = lwTinted * lwLit;
-                v_LWSky = clamp(float(_vert_tex_light_coord.y) / 240.0, 0.0, 1.0);
+                v_LWSky = lwOpen;
                 v_LWRel = position;
                 v_LWWorld = lwWorldPos;
                 v_LWTint = _vert_color.rgb;
@@ -157,7 +151,7 @@ public final class SodiumShaders {
     private static final String F_WATER = """
                 // Living World: water is shaded as water (LWSky.a is 0 when the option is off).
                 if (v_LWWater > 0.5 && LWSky.a > 0.5) {
-                    float lwStreaks = dot(diffuseColor.rgb, vec3(0.3333));
+                    float lwStreaks = dot(@TEXEL@.rgb, vec3(0.3333));
                     vec4 lwShaded = lwShadeWater(v_LWRel, v_LWWorld, v_LWSky, v_LWTint, v_LWLight, u_FogColor.rgb, lwStreaks, mat3(LWView));
                     fragColor = _linearFog(lwShaded, v_FragDistance, u_FogColor, u_FogStart, u_FogEnd);
                     return;
@@ -166,6 +160,31 @@ public final class SodiumShaders {
             """;
 
     private SodiumShaders() {
+    }
+
+    /** The code for one vertex of a block model. See the table at the top. */
+    static int code(VegetationWind.Sway sway, boolean up, float height) {
+        int face = up ? CODE_UP : 0;
+        if (sway == null) {
+            return face;
+        }
+        if (sway.kind() == 1) {
+            return (sway.base() > 0.9f ? CODE_LEAVES : sway.base() > 0.65f ? CODE_HANGING : CODE_CANE) + face;
+        }
+        float weight = Math.max(0f, Math.min(1f, sway.base() + height * sway.span()));
+        return CODE_ROOTED + Math.round(weight * ROOTED_STEPS);
+    }
+
+    /** The text of one of the mod's own include files, or null for any other shader file. */
+    public static String ownInclude(String namespace, String path) {
+        if (!OWN_NAMESPACE.equals(namespace) || !path.startsWith(OWN_PREFIX)) {
+            return null;
+        }
+        try (InputStream in = SodiumShaders.class.getResourceAsStream("/assets/" + namespace + "/shaders/" + path)) {
+            return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /**
@@ -208,7 +227,7 @@ public final class SodiumShaders {
     /** The vertex stage with the mod's code added, or null if an anchor is missing. */
     public static String patchVertex(String source) {
         String s = source.replace("\r\n", "\n");
-        if (!once(s, V_IMPORTS) || !once(s, V_INIT) || !once(s, V_POSITION) || !once(s, V_COLOR)) {
+        if (!once(s, V_IMPORTS) || !once(s, V_ATTRIBUTE) || !once(s, V_INIT) || !once(s, V_POSITION) || !once(s, V_COLOR + "\n")) {
             return null;
         }
         s = s.replace(V_IMPORTS, V_IMPORTS + V_DECLARATIONS);
@@ -221,20 +240,19 @@ public final class SodiumShaders {
     /** The fragment stage with the water branch added, or null if an anchor is missing. */
     public static String patchFragment(String source) {
         String s = source.replace("\r\n", "\n");
-        int sampler = s.indexOf(F_SAMPLER);
-        // The water branch goes in ahead of where the vertex colour is applied: in Embeddium that is a
-        // choice between two ways of doing it, in Sodium the one line.
-        String color = once(s, F_COLOR_CHOICE) ? F_COLOR_CHOICE : F_COLOR;
-        if (sampler < 0 || s.indexOf(F_SAMPLER, sampler + 1) >= 0 || !once(s, color)) {
+        Matcher texel = F_TEXEL.matcher(s);
+        if (!once(s, F_SAMPLER) || !texel.find()) {
             return null;
         }
-        int lineEnd = s.indexOf('\n', sampler);
-        if (lineEnd < 0) {
+        String colour = texel.group(1);
+        int read = texel.end();
+        if (texel.find()) {
             return null;
         }
-        s = s.substring(0, lineEnd + 1) + F_DECLARATIONS + s.substring(lineEnd + 1);
-        s = s.replace(color, F_WATER + color);
-        return s;
+        // The water branch goes in once the texture is read, ahead of where Sodium applies the vertex colour.
+        s = s.substring(0, read) + F_WATER.replace("@TEXEL@", colour) + s.substring(read);
+        int lineEnd = s.indexOf('\n', s.indexOf(F_SAMPLER));
+        return s.substring(0, lineEnd + 1) + F_DECLARATIONS + s.substring(lineEnd + 1);
     }
 
     private static boolean once(String s, String needle) {

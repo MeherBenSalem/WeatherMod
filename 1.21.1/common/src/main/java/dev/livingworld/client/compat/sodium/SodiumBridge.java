@@ -7,20 +7,30 @@ import dev.livingworld.client.render.WaterShading;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL13C;
 import org.lwjgl.opengl.GL20C;
+import org.lwjgl.system.MemoryUtil;
 
 /**
- * What the mod does inside Sodium (0.5.x) while it works: tagging vertices as Sodium meshes a chunk, and
+ * What the mod does inside Sodium (0.6 to 0.8) while it works: tagging vertices as Sodium meshes a chunk, and
  * feeding the patched terrain shader when a terrain pass begins.
  *
- * <p>Nothing in this class mentions a class of Sodium's, so it is shared by every loader. The hooks that
- * call it are mixins into Sodium itself and live in the loader modules: Sodium on Fabric, and Embeddium,
- * the port of the same code that Forge players use, on Forge.
+ * <p>Nothing in this class mentions a class of Sodium's. The hooks that call it are mixins into Sodium
+ * itself, in the {@code mixin} package next to it; Sodium's own code is the same on Fabric and NeoForge, so
+ * both loaders share them.
  *
  * <p>See {@link SodiumShaders} for what the tags mean and how the shader reads them.
  */
 public final class SodiumBridge {
     /** Texture units for the water shader's own textures, clear of the two Sodium uses (0 and 1). */
     private static final int UNIT_SCENE = 5, UNIT_DEPTH = 6, UNIT_NOISE = 7, UNIT_COLUMNS = 8;
+
+    /** While a quad is on its way to the vertex buffer its tag rides above the block light, which Sodium cuts off at a byte. */
+    private static final int TAG_SHIFT = 8;
+    public static final int TAG_MASK = 31 << TAG_SHIFT;
+    /** The size of one vertex in Sodium's terrain format, and where its material byte is. */
+    public static final int STRIDE = 20;
+    private static final int LIGHT_AND_DATA = 16;
+    /** Sodium uses the low three bits of the material byte (mipmapping, alpha cut-off); the tag takes the other five. */
+    private static final int MATERIAL_TAG_SHIFT = 16 + 3;
 
     private static final float[] MATRIX = new float[16];
 
@@ -40,19 +50,61 @@ public final class SodiumBridge {
         if (!SodiumState.tagging()) {
             return 0;
         }
-        int face = up ? SodiumShaders.TAG_UP : 0;
-        if (sway == null) {
-            return face << 8;
+        if (sway != null) {
+            SodiumState.taggedPlants = true;
         }
-        int kind = SodiumShaders.TAG_VEGETATION | (sway.kind() == 1 ? SodiumShaders.TAG_WHOLE : 0) | face;
-        float weight = sway.base() + height * sway.span();
-        int steps = Math.round(Math.max(0f, Math.min(1f, weight)) * 15f);
-        return (kind | steps) << 8;
+        return SodiumShaders.code(sway, up, height) << TAG_SHIFT;
     }
 
     /** The tag for a vertex of water, to be or-ed into its light coordinate. Zero while nothing is being tagged. */
     public static int waterTag() {
-        return SodiumState.tagging() ? SodiumShaders.TAG_WATER << 8 : 0;
+        if (!SodiumState.tagging()) {
+            return 0;
+        }
+        SodiumState.taggedWater = true;
+        return SodiumShaders.CODE_WATER << TAG_SHIFT;
+    }
+
+    /** Whether a quad with these corners is level and looks at the sky. */
+    public static boolean facesUp(float x0, float y0, float z0, float x1, float y1, float z1, float x2, float y2, float z2, float y3) {
+        if (Math.abs(y1 - y0) > 1e-4f || Math.abs(y2 - y0) > 1e-4f || Math.abs(y3 - y0) > 1e-4f) {
+            return false;
+        }
+        return (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0) > 0f;
+    }
+
+    /**
+     * Writes the tags of a quad Sodium has just packed into the spare bits of its vertices.
+     *
+     * @param address    where the first of the quad's four vertices is
+     * @param a,b,c,d    the light coordinates the vertices had, tags included
+     */
+    public static void writeTags(long address, int a, int b, int c, int d) {
+        if (anyWater(a, b, c, d)) {
+            // Where Sodium splits a translucent quad the corners it adds come without the tag. All of it is water.
+            a = b = c = d = SodiumShaders.CODE_WATER << TAG_SHIFT;
+        }
+        writeTag(address, a);
+        writeTag(address + STRIDE, b);
+        writeTag(address + 2L * STRIDE, c);
+        writeTag(address + 3L * STRIDE, d);
+    }
+
+    static boolean anyWater(int a, int b, int c, int d) {
+        int water = SodiumShaders.CODE_WATER << TAG_SHIFT;
+        return (a & TAG_MASK) == water || (b & TAG_MASK) == water || (c & TAG_MASK) == water || (d & TAG_MASK) == water;
+    }
+
+    private static void writeTag(long vertex, int light) {
+        if ((light & TAG_MASK) != 0) {
+            long data = vertex + LIGHT_AND_DATA;
+            MemoryUtil.memPutInt(data, withTag(MemoryUtil.memGetInt(data), light));
+        }
+    }
+
+    /** Sodium's packed light, material and section with the tag that rides on {@code light} added. */
+    public static int withTag(int data, int light) {
+        return data & ~(31 << MATERIAL_TAG_SHIFT) | (light & TAG_MASK) >>> TAG_SHIFT << MATERIAL_TAG_SHIFT;
     }
 
     /**

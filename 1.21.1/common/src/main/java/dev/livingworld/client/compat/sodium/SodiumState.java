@@ -19,18 +19,15 @@ public final class SodiumState {
     static volatile boolean fragmentPatched;
     /** A line the patch needs was not found: Sodium is left exactly as it is. */
     static volatile boolean gaveUp;
-    /**
-     * Set by the loader's hooks while the renderer draws with a vertex format that has no spare byte for
-     * the tags (Embeddium with its compact vertex format switched off). Everything stays off then.
-     */
-    public static volatile boolean noRoomForTags;
+    /** Whether any plant, and any water, has been tagged yet (diagnostics: the hooks in Sodium's meshers were found). */
+    public static volatile boolean taggedPlants, taggedWater;
 
     private SodiumState() {
     }
 
     /** True when Sodium's terrain shader understands the mod's vertex tags. */
     public static boolean ready() {
-        return Compat.SODIUM && vertexPatched && !gaveUp && !noRoomForTags;
+        return Compat.SODIUM && vertexPatched && !gaveUp;
     }
 
     /** True when Sodium's terrain shader also shades water. */
@@ -39,15 +36,16 @@ public final class SodiumState {
     }
 
     /**
-     * Whether chunk vertices should carry the mod's tags right now. Never while a shader pack is drawing:
-     * the tags ride in a spare byte of the light coordinate, which only the patched shader masks off.
+     * Whether chunk vertices should carry the mod's tags right now. Never while a shader pack is drawing. The
+     * first chunks are meshed before the terrain shader is loaded, so this does not wait for it: the tags sit
+     * in bits that Sodium's own shader never looks at.
      */
     public static boolean tagging() {
-        return ready() && !Compat.shaderPackActive();
+        return Compat.SODIUM && !gaveUp && !Compat.shaderPackActive();
     }
 
     public static String describe() {
         return "sodium bridge: vertex=" + vertexPatched + " fragment=" + fragmentPatched + (gaveUp ? " GAVE UP" : "")
-                + (noRoomForTags ? " NO ROOM FOR TAGS (compact vertex format is off)" : "");
+                + " tagged plants=" + taggedPlants + " water=" + taggedWater;
     }
 }

@@ -1,0 +1,18 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.livingworld.client.compat.sodium.mixin",
+  "refmap": "${mod_id}.refmap.json",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "dev.livingworld.fabric.compat.sodium.SodiumMixinPlugin",
+  "client": [
+    "SodiumBlockRendererMixin",
+    "SodiumChunkRendererMixin",
+    "SodiumFluidRendererMixin",
+    "SodiumMeshBufferMixin",
+    "SodiumShaderLoaderMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

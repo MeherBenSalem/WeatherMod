@@ -18,6 +18,10 @@
     {
       "config": "livingworld.client.mixins.json",
       "environment": "client"
+    },
+    {
+      "config": "livingworld.sodium.mixins.json",
+      "environment": "client"
     }
   ],
   "depends": {

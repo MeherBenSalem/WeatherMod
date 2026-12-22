@@ -1,0 +1,117 @@
+# Plays the mod's own scene run (AutoTest) in a real game client on a GitHub runner, with software rendering:
+# it creates a world, visits biomes, weather, seasons, water and sky, checks what each effect reports and takes
+# pictures. Runs only by hand. It never builds a release and never publishes anything.
+#
+# The pictures are printed into the log as base64 (between BEGIN SHOTS and END SHOTS) as well as uploaded, for
+# maintainers whose network can read logs but not artifact storage: scripts/shots_from_log.py unpacks them.
+
+name: Game QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenes:
+        description: "Only these scenes, comma-separated (blank: all, split over several jobs)"
+        required: false
+        default: ""
+      loaders:
+        description: "JSON list of loaders. fabric-jar is the finished Fabric jar in an official game"
+        required: false
+        default: '["fabric", "neoforge", "fabric-jar"]'
+      sodium:
+        description: "JSON list of Sodium versions (none = the game's own renderer)"
+        required: false
+        default: '["none", "0.6.13", "0.8.15"]'
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      scenes: ${{ steps.plan.outputs.scenes }}
+    steps:
+      - id: plan
+        env:
+          SCENES: ${{ inputs.scenes }}
+        run: |
+          if [ -n "$SCENES" ]; then
+            jq -cn --arg s "$SCENES" '[$s]' | sed 's/^/scenes=/' >> "$GITHUB_OUTPUT"
+          else
+            echo 'scenes=["plains,visuals,gui","water","seasons,forest","sky","puddles,realwinter,desert,snow","jungle,swamp,cave,ultra,nether,end"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  play:
+    needs: plan
+    name: ${{ matrix.loader }} sodium ${{ matrix.sodium }} (${{ matrix.scenes }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        loader: ${{ fromJSON(inputs.loaders) }}
+        sodium: ${{ fromJSON(inputs.sodium) }}
+        scenes: ${{ fromJSON(needs.plan.outputs.scenes) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install a display and software OpenGL
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb libgl1-mesa-dri libglx-mesa0 libgl1 libegl1 imagemagick
+      - name: Play
+        shell: bash
+        working-directory: "1.21.1"
+        env:
+          LOADER: ${{ matrix.loader }}
+          SODIUM: ${{ matrix.sodium }}
+          SCENES: ${{ matrix.scenes }}
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          # No sound card on the runner: OpenAL's silent device, so the soundscape still runs.
+          ALSOFT_DRIVERS: "null"
+        run: |
+          set -uo pipefail
+          chmod +x gradlew
+          args=("-PlwScenes=$SCENES")
+          if [ "$SODIUM" != none ]; then
+            args+=("-PlwSodium=$SODIUM")
+            # Sodium 0.8 asks for a newer NeoForge than the mod does.
+            if [ "$LOADER" = neoforge ] && [[ "$SODIUM" == 0.8.* ]]; then args+=("-Pneoforge_version=21.1.267"); fi
+          fi
+          case "$LOADER" in
+            fabric) task=:fabric:runAutotest; out=run ;;
+            fabric-jar) task=:fabric:prodAutotest; out=run ;;
+            neoforge) task=:neoforge:runAutotest; out=neoforge/run ;;
+          esac
+          # Loom starts the game on a hidden screen of its own when it sees CI; this one is the right size.
+          env -u CI xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew "$task" --no-daemon "${args[@]}" > play.log 2>&1
+          code=$?
+          echo "gradle exit $code"
+          grep -nE "ERROR|WARN|Exception|livingworld|Living World|sodium" play.log | grep -v "\[autotest\]" | cut -c1-400 | head -150
+          echo "::group::end of the log"; tail -60 play.log | cut -c1-600; echo "::endgroup::"
+          report="$out/livingworld-autotest/report.txt"
+          test -f "$report" || { echo "::error::no report: the game did not get as far as the scenes"; exit 1; }
+          cat "$report"
+          mkdir -p shots
+          for f in "$out"/livingworld-autotest/*.png "$out"/livingworld-autotest/clips/*/f000.png "$out"/livingworld-autotest/clips/*/f001.png; do
+            [ -f "$f" ] || continue
+            name="$(echo "${f#"$out"/livingworld-autotest/}" | tr / _ )"
+            convert "$f" -resize '960x>' -quality 82 "shots/${name%.png}.jpg"
+          done
+          tar -C shots -cf shots.tar .
+          echo "----- BEGIN SHOTS -----"; base64 -w 200 shots.tar; echo "----- END SHOTS -----"
+          grep -q "RESULT: completed without failures" "$report"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-${{ matrix.loader }}-${{ matrix.sodium }}-${{ strategy.job-index }}
+          path: |
+            1.21.1/shots
+            1.21.1/play.log
+            1.21.1/run/livingworld-autotest/report.txt
+            1.21.1/neoforge/run/livingworld-autotest/report.txt

@@ -3,6 +3,7 @@ package dev.livingworld;
 import dev.livingworld.client.audio.synth.AmbienceParams;
 import dev.livingworld.client.audio.synth.AmbienceSynth;
 import dev.livingworld.client.audio.synth.OneShotSynth;
+import dev.livingworld.client.compat.sodium.SodiumBridge;
 import dev.livingworld.client.compat.sodium.SodiumShaders;
 import dev.livingworld.client.footprint.DecalStore;
 import org.junit.jupiter.api.Test;
@@ -225,12 +226,13 @@ class ClientLogicTest {
 
     // ---- the Sodium bridge: patching a shader it does not own ---------------------------------------
 
-    /** The lines of Sodium 0.5's terrain vertex shader that the patch hangs on, in their order. */
+    /** The parts of Sodium 0.6 and 0.8's terrain vertex shader that the patch hangs on, in their order. */
     private static final String SODIUM_VERTEX = """
             #version 330 core
 
+            #import <sodium:include/fog.glsl>
             #import <sodium:include/chunk_vertex.glsl>
-            #import <sodium:include/chunk_material.glsl>
+            #import <sodium:include/chunk_matrices.glsl>
 
             out vec4 v_Color;
 
@@ -242,12 +244,12 @@ class ClientLogicTest {
 
                 gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position, 1.0);
 
-                v_Color = _vert_color * _sample_lightmap(u_LightTex, _vert_tex_light_coord);
-                v_TexCoord = _vert_tex_diffuse_coord;
+                v_Color = _vert_color * texture(u_LightTex, _vert_tex_light_coord);
+                v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
             }
             """;
 
-    private static final String SODIUM_FRAGMENT = """
+    private static final String SODIUM_06_FRAGMENT = """
             #version 330 core
 
             uniform sampler2D u_BlockTex; // The block texture
@@ -258,9 +260,26 @@ class ClientLogicTest {
                 vec4 diffuseColor = texture(u_BlockTex, v_TexCoord, v_MaterialMipBias);
 
                 // Apply per-vertex color
-                diffuseColor.rgb *= v_Color.rgb;
+                diffuseColor *= v_Color;
 
                 fragColor = _linearFog(diffuseColor, v_FragDistance, u_FogColor, u_FogStart, u_FogEnd);
+            }
+            """;
+
+    private static final String SODIUM_08_FRAGMENT = """
+            #version 330 core
+
+            uniform sampler2D u_BlockTex; // The block texture
+
+            out vec4 fragColor;
+
+            void main() {
+                float lodBias = _material_use_mips(v_Material) ? 0.0 : float(-MAX_TEXTURE_LOD_BIAS);
+
+                vec4 color = texture(u_BlockTex, v_TexCoord, lodBias);
+                color *= v_Color; // Apply per-vertex color modulator
+
+                fragColor = _linearFog(color, v_FragDistance, u_FogColor, u_FogStart, u_FogEnd);
             }
             """;
 
@@ -268,98 +287,90 @@ class ClientLogicTest {
     void sodiumsVertexShaderGainsTagsSwayAndSeasons() {
         String patched = SodiumShaders.patchVertex(SODIUM_VERTEX);
         assertNotNull(patched);
-        // The tag is read and the light coordinate cleaned before anything uses either...
-        int tag = patched.indexOf("uint lwTag = (uint(a_LightCoord.x) >> 8u) & 0xFFu;");
-        int mask = patched.indexOf("_vert_tex_light_coord = a_LightCoord & ivec2(0xFF);");
-        int move = patched.indexOf("lwSway(position, lwWorldPos, lwKind, lwWeight);");
+        int tag = patched.indexOf("uint lwCode = (a_LightAndData[2] >> 3u) & 31u;");
+        int move = patched.indexOf("lwSway(position, lwWorldPos, lwWhole ? 1 : 0, lwWeight);");
         int project = patched.indexOf("gl_Position = ");
         int shade = patched.indexOf("lwSeasonal(lwTinted.rgb");
-        assertTrue(tag > patched.indexOf("_vert_init();") && mask > tag, "the tag is read right after the vertex is unpacked");
-        assertTrue(move > mask && move < project, "plants are moved before the vertex is projected");
+        assertTrue(tag > patched.indexOf("_vert_init();") && move > tag, "the tag is read right after the vertex is unpacked");
+        assertTrue(move < project, "plants are moved before the vertex is projected");
         assertTrue(shade > project, "and recoloured where Sodium set the colour");
-        // ...the declarations sit with Sodium's own imports, each import on a line of its own (Sodium
+        // The declarations sit after Sodium's own imports, each import on a line of its own (Sodium
         // only recognises an import that is the whole line)...
         assertTrue(patched.contains("\n#import <minecraft:include/lw_foliage.glsl>\n"));
         assertTrue(patched.indexOf("uniform vec4 LWSeason;") < patched.indexOf("void main()"));
         // ...and Sodium's own colour line is replaced, not doubled.
-        assertFalse(patched.contains("v_Color = _vert_color * _sample_lightmap"));
+        assertFalse(patched.contains("v_Color = _vert_color * texture"));
         assertTrue(patched.contains("v_Color = lwTinted * lwLit;"));
-        assertTrue(patched.contains("v_TexCoord = _vert_tex_diffuse_coord;"), "what follows is left alone");
+        assertTrue(patched.contains("v_TexCoord = (_vert_tex_diffuse_coord_bias"), "what follows is left alone");
         // Windows line endings in the jar make no difference.
         assertEquals(patched, SodiumShaders.patchVertex(SODIUM_VERTEX.replace("\n", "\r\n")));
     }
 
-    /** The same stage as Embeddium 0.3 has it: the vertex colour is applied in one of two ways. */
-    private static final String EMBEDDIUM_FRAGMENT = """
-            #version 330 core
-
-            uniform sampler2D u_BlockTex; // The block texture
-
-            out vec4 fragColor;
-
-            void main() {
-                vec4 diffuseColor = texture(u_BlockTex, v_TexCoord, v_MaterialMipBias);
-
-            #ifdef USE_VANILLA_COLOR_FORMAT
-                // Apply per-vertex color. AO shade is applied ahead of time on the CPU.
-                diffuseColor *= v_Color;
-            #else
-                // Apply per-vertex color
-                diffuseColor.rgb *= v_Color.rgb;
-            #endif
-
-                fragColor = _linearFog(diffuseColor, v_FragDistance, u_FogColor, u_FogStart, u_FogEnd);
-            }
-            """;
-
     @Test
-    void embeddiumsFragmentShaderGainsWaterToo() {
-        String patched = SodiumShaders.patchFragment(EMBEDDIUM_FRAGMENT);
-        assertNotNull(patched, "Embeddium's two ways of applying the vertex colour do not stop the patch");
-        int branch = patched.indexOf("if (v_LWWater > 0.5 && LWSky.a > 0.5) {");
-        // The water branch comes before the choice between them, so it is taken whichever is compiled in.
-        assertTrue(branch > patched.indexOf("vec4 diffuseColor = texture(") && branch < patched.indexOf("#ifdef USE_VANILLA_COLOR_FORMAT"));
-        assertEquals(1, patched.split("v_LWWater > 0.5", -1).length - 1, "and only once");
-        assertTrue(patched.contains("#else\n    // Apply per-vertex color\n    diffuseColor.rgb *= v_Color.rgb;\n#endif"), "the rest is left alone");
-    }
-
-    @Test
-    void theTagIsOnlyReadFromAVertexFormatThatHasRoomForIt() {
-        String patched = SodiumShaders.patchVertex(SODIUM_VERTEX);
-        assertNotNull(patched);
-        int compressed = patched.indexOf("#ifdef USE_VERTEX_COMPRESSION");
-        int read = patched.indexOf("uint lwTag = (uint(a_LightCoord.x) >> 8u) & 0xFFu;");
-        int otherwise = patched.indexOf("#else", compressed);
-        int none = patched.indexOf("uint lwTag = 0u;");
-        assertTrue(compressed > 0 && read > compressed && otherwise > read && none > otherwise && patched.indexOf("#endif", none) > none);
-    }
-
-    @Test
-    void sodiumsFragmentShaderGainsWater() {
-        String patched = SodiumShaders.patchFragment(SODIUM_FRAGMENT);
-        assertNotNull(patched);
-        int declarations = patched.indexOf("uniform sampler2D LWScene;");
-        int branch = patched.indexOf("if (v_LWWater > 0.5 && LWSky.a > 0.5) {");
-        assertTrue(declarations > patched.indexOf("uniform sampler2D u_BlockTex;") && declarations < patched.indexOf("void main()"));
-        assertTrue(branch > patched.indexOf("vec4 diffuseColor = texture(") && branch < patched.indexOf("// Apply per-vertex color"),
-                "water is shaded after the texture is read and before Sodium's own colouring");
-        assertTrue(patched.contains("diffuseColor.rgb *= v_Color.rgb;"), "everything that is not water takes Sodium's path");
+    void sodiumsFragmentShaderGainsWaterInBothLines() {
+        for (String[] version : new String[][]{{SODIUM_06_FRAGMENT, "diffuseColor"}, {SODIUM_08_FRAGMENT, "color"}}) {
+            String patched = SodiumShaders.patchFragment(version[0]);
+            assertNotNull(patched);
+            int declarations = patched.indexOf("uniform sampler2D LWScene;");
+            int branch = patched.indexOf("if (v_LWWater > 0.5 && LWSky.a > 0.5) {");
+            assertTrue(declarations > patched.indexOf("uniform sampler2D u_BlockTex;") && declarations < patched.indexOf("void main()"));
+            assertTrue(branch > patched.indexOf("vec4 " + version[1] + " = texture(") && branch < patched.indexOf(version[1] + " *= v_Color;"),
+                    "water is shaded after the texture is read and before Sodium's own colouring");
+            assertTrue(patched.contains("dot(" + version[1] + ".rgb, vec3(0.3333))"), "with the name this version gives the colour");
+            assertTrue(patched.contains("fragColor = _linearFog(" + version[1] + ","), "everything that is not water takes Sodium's path");
+            assertFalse(patched.contains("@"), "no placeholder is left");
+        }
     }
 
     @Test
     void anUnfamiliarSodiumShaderIsLeftAlone() {
         // A version of Sodium whose shader no longer has a line the patch hangs on.
         assertNull(SodiumShaders.patchVertex(SODIUM_VERTEX.replace("_vert_init();", "unpack_vertex();")));
-        assertNull(SodiumShaders.patchVertex(SODIUM_VERTEX.replace("v_Color = _vert_color * _sample_lightmap", "v_Color = shade")));
-        assertNull(SodiumShaders.patchFragment(SODIUM_FRAGMENT.replace("// Apply per-vertex color", "// tint")));
+        assertNull(SodiumShaders.patchVertex(SODIUM_VERTEX.replace("v_Color = _vert_color * texture", "v_Color = shade")));
+        assertNull(SodiumShaders.patchFragment(SODIUM_06_FRAGMENT.replace("texture(u_BlockTex", "sample(u_BlockTex")));
         // A line that appears twice is as bad as one that is missing: there would be no telling which to use.
         assertNull(SodiumShaders.patchVertex(SODIUM_VERTEX + "\n    _vert_init();\n"));
+        assertNull(SodiumShaders.patchFragment(SODIUM_06_FRAGMENT + "\n    vec4 again = texture(u_BlockTex, v_TexCoord, bias);\n"));
         // Files that are not the terrain shader, and files that are not Sodium's, come back as they went in.
         assertSame(SODIUM_VERTEX, SodiumShaders.patch("sodium", "include/fog.glsl", SODIUM_VERTEX));
         assertSame(SODIUM_VERTEX, SodiumShaders.patch("minecraft", "blocks/block_layer_opaque.vsh", SODIUM_VERTEX));
         // And when the terrain shader itself is unfamiliar, the source is returned untouched.
-        String odd = SODIUM_FRAGMENT.replace("// Apply per-vertex color", "// tint");
+        String odd = SODIUM_06_FRAGMENT.replace("texture(u_BlockTex", "sample(u_BlockTex");
         assertSame(odd, SodiumShaders.patch("sodium", "blocks/block_layer_opaque.fsh", odd));
+    }
+
+    @Test
+    void everyFileThePatchImportsIsInTheModsOwnJar() {
+        String all = SodiumShaders.patchVertex(SODIUM_VERTEX) + SodiumShaders.patchFragment(SODIUM_08_FRAGMENT);
+        java.util.regex.Matcher imports = java.util.regex.Pattern.compile("#import <minecraft:(.*)>").matcher(all);
+        int found = 0;
+        while (imports.find()) {
+            assertNotNull(SodiumShaders.ownInclude("minecraft", imports.group(1)), imports.group(1));
+            found++;
+        }
+        assertEquals(5, found);
+        assertNull(SodiumShaders.ownInclude("minecraft", "include/fog.glsl"), "the game's own files are not the mod's business");
+        assertNull(SodiumShaders.ownInclude("sodium", "include/lw_water.glsl"));
+    }
+
+    @Test
+    void levelQuadsThatLookUpAreToldFromTheRest() {
+        // The top of a block, as the game's models wind it, and the same quad seen from below.
+        assertTrue(SodiumBridge.facesUp(0, 1, 0, 0, 1, 1, 1, 1, 1, 1));
+        assertFalse(SodiumBridge.facesUp(1, 1, 1, 0, 1, 1, 0, 1, 0, 1));
+        // A side, and a slope.
+        assertFalse(SodiumBridge.facesUp(0, 1, 0, 0, 0, 0, 0, 0, 1, 1));
+        assertFalse(SodiumBridge.facesUp(0, 1, 0, 0, 0.5f, 1, 1, 0.5f, 1, 1));
+    }
+
+    @Test
+    void tagsGoIntoTheSpareBitsAndNowhereElse() {
+        int packed = 0x5B << 24 | 0b011 << 16 | 0xF0 << 8 | 0x28; // section, material, sky light, block light
+        for (int code = 0; code < 32; code++) {
+            int data = SodiumBridge.withTag(packed, code << 8 | 0xF000F0);
+            assertEquals(code, data >>> 19 & 31);
+            assertEquals(packed, data & ~(31 << 19), "nothing of Sodium's is disturbed");
+        }
     }
 
     @Test

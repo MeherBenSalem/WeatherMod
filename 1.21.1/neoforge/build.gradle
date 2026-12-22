@@ -3,6 +3,28 @@ plugins {
     id 'net.neoforged.moddev'
 }
 
+configurations {
+    compatMods { transitive = false }
+}
+
+dependencies {
+    // See dev.livingworld.client.compat.sodium: compiled against, never bundled, never required.
+    compileOnly("maven.modrinth:sodium:mc1.21.1-${sodium_version}-neoforge") { transitive = false }
+    if (project.hasProperty('lwSodium')) {
+        compatMods "maven.modrinth:sodium:mc1.21.1-${project.property('lwSodium')}-neoforge"
+    }
+}
+
+// Compatibility test: `gradlew :neoforge:runAutotest -PlwSodium=0.8.15` puts that Sodium in the test client's mods
+// folder, where a player has it. (Sodium 0.8 wants a newer NeoForge than the mod: add -Pneoforge_version=21.1.267.)
+tasks.register('compatMods', Sync) {
+    from configurations.compatMods
+    into project.file('run/mods')
+}
+afterEvaluate {
+    tasks.named('runAutotest') { dependsOn 'compatMods' }
+}
+
 neoForge {
     version = neoforge_version
     def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
