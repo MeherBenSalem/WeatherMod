@@ -755,6 +755,9 @@ final class Scenes {
             AutoTest.resize(1280, 720);
             tpBiome("minecraft:plains", 0f, 38f);
             cmd("time set 6000");
+            // Let the chunks and their light arrive first. Ground dug before that can stay dark on the client,
+            // with and without Sodium, although the server has it lit.
+            waitTicks(100);
             cmd("execute at @s run fill ~-7 ~-1 ~2 ~7 ~-1 ~16 minecraft:stone");
             cmd("execute at @s run fill ~-7 ~ ~2 ~7 ~4 ~16 minecraft:air");
             cmd("execute at @s run fill ~-7 ~ ~9 ~-1 ~ ~16 minecraft:stone");
